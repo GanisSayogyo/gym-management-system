@@ -13,6 +13,7 @@ var (
 	ErrInvalidID           = errors.New("invalid UUID")
 	ErrForeignKeyViolation = errors.New("relasi data tidak valid")
 	ErrCheckViolation      = errors.New("data melanggar aturan tabel")
+	ErrAlreadyCheckedOut   = errors.New("kehadiran sudah check-out")
 )
 
 func translateError(err error) error {
