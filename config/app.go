@@ -7,7 +7,6 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/GanisSayogyo/gym-management-system/app/service"
 	"github.com/GanisSayogyo/gym-management-system/helper"
 	"github.com/GanisSayogyo/gym-management-system/middleware"
 	"github.com/GanisSayogyo/gym-management-system/route"
@@ -16,8 +15,7 @@ import (
 func NewApp(
 	logger *slog.Logger,
 	pool *pgxpool.Pool,
-	planService *service.MembershipPlanService,
-	memberService *service.MemberService,
+	deps route.Dependencies,
 ) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:      "Gym Management System",
@@ -33,7 +31,7 @@ func NewApp(
 		})
 	})
 
-	route.Register(app, pool, planService, memberService)
+	route.Register(app, pool, deps)
 
 	app.Use(func(c *fiber.Ctx) error {
 		return helper.Fail(c, fiber.StatusNotFound, "endpoint tidak ditemukan")

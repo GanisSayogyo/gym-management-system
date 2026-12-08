@@ -12,24 +12,40 @@ import (
 	"github.com/GanisSayogyo/gym-management-system/middleware"
 )
 
-func Register(app *fiber.App, pool *pgxpool.Pool, planService *service.MembershipPlanService, memberService *service.MemberService) {
+type Dependencies struct {
+	JWTSecret string
+
+	Auth    *service.AuthService
+	Plans   *service.MembershipPlanService
+	Members *service.MemberService
+}
+
+func Register(app *fiber.App, pool *pgxpool.Pool, deps Dependencies) {
 	api := app.Group("/api/v1")
 
 	api.Get("/health", healthCheck(pool))
+	api.Post("/auth/login", middleware.RequireJSON, deps.Auth.Login)
 
-	plans := api.Group("/membership-plans", middleware.RequireJSON)
-	plans.Get("/", planService.List)
-	plans.Get("/:id", planService.Get)
-	plans.Post("/", planService.Create)
-	plans.Put("/:id", planService.Replace)
-	plans.Patch("/:id", planService.Patch)
-	plans.Delete("/:id", planService.Delete)
-	members := api.Group("/members", middleware.RequireJSON)
-	members.Get("/", memberService.List)
-	members.Get("/:id", memberService.Get)
-	members.Post("/", memberService.Create)
-	members.Put("/:id", memberService.Replace)
-	members.Delete("/:id", memberService.Delete)
+	adminOnly := []fiber.Handler{
+		middleware.RequireAuth(deps.JWTSecret),
+		middleware.RequireRole(middleware.RoleAdmin),
+		middleware.RequireJSON,
+	}
+
+	plans := api.Group("/membership-plans", adminOnly...)
+	plans.Get("/", deps.Plans.List)
+	plans.Get("/:id", deps.Plans.Get)
+	plans.Post("/", deps.Plans.Create)
+	plans.Put("/:id", deps.Plans.Replace)
+	plans.Patch("/:id", deps.Plans.Patch)
+	plans.Delete("/:id", deps.Plans.Delete)
+
+	members := api.Group("/members", adminOnly...)
+	members.Get("/", deps.Members.List)
+	members.Get("/:id", deps.Members.Get)
+	members.Post("/", deps.Members.Create)
+	members.Put("/:id", deps.Members.Replace)
+	members.Delete("/:id", deps.Members.Delete)
 }
 
 func healthCheck(pool *pgxpool.Pool) fiber.Handler {
