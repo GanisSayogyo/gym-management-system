@@ -6,8 +6,11 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/GanisSayogyo/gym-management-system/app/repository"
+	"github.com/GanisSayogyo/gym-management-system/app/service"
 	"github.com/GanisSayogyo/gym-management-system/config"
 	"github.com/GanisSayogyo/gym-management-system/database"
+	"github.com/GanisSayogyo/gym-management-system/route"
 )
 
 func main() {
@@ -25,6 +28,11 @@ func main() {
 func run(logger *slog.Logger) error {
 	ctx := context.Background()
 
+	jwtConfig, err := config.LoadJWT()
+	if err != nil {
+		return fmt.Errorf("invalid JWT configuration: %w", err)
+	}
+
 	pool, err := database.NewPool(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to connect to database: %w", err)
@@ -33,7 +41,21 @@ func run(logger *slog.Logger) error {
 
 	logger.Info("Database connection established successfully")
 
-	app := config.NewApp()
+	userRepository := repository.NewUserRepository(pool)
+	authService := service.NewAuthService(userRepository, jwtConfig.Secret, jwtConfig.TTL)
+
+	planRepository := repository.NewMembershipPlanRepository(pool)
+	planService := service.NewMembershipPlanService(planRepository)
+
+	memberRepository := repository.NewMemberRepository(pool)
+	memberService := service.NewMemberService(memberRepository)
+
+	app := config.NewApp(logger, pool, route.Dependencies{
+		JWTSecret: jwtConfig.Secret,
+		Auth:      authService,
+		Plans:     planService,
+		Members:   memberService,
+	})
 
 	logger.Info(
 		"Fiber application initialized",
