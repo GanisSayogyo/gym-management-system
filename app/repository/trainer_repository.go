@@ -7,7 +7,6 @@ import (
 
 	"github.com/GanisSayogyo/gym-management-system/app/model"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type TrainerRepository interface {
@@ -20,15 +19,15 @@ type TrainerRepository interface {
 }
 
 type trainerPostgresRepository struct {
-	pool *pgxpool.Pool
+	db DBTX
 }
 
-func NewTrainerRepository(pool *pgxpool.Pool) TrainerRepository {
-	return &trainerPostgresRepository{pool: pool}
+func NewTrainerRepository(db DBTX) TrainerRepository {
+	return &trainerPostgresRepository{db: db}
 }
 
 func (r *trainerPostgresRepository) FindAll(ctx context.Context) ([]model.Trainer, error) {
-	rows, err := r.pool.Query(ctx, `
+	rows, err := r.db.Query(ctx, `
 		SELECT id, user_id, specialization, phone, created_at, updated_at
 		FROM trainers
 		ORDER BY created_at, id`)
@@ -64,7 +63,7 @@ func (r *trainerPostgresRepository) FindByID(ctx context.Context, id string) (mo
 		return model.Trainer{}, err
 	}
 
-	trainer, err := scanTrainer(r.pool.QueryRow(ctx, `
+	trainer, err := scanTrainer(r.db.QueryRow(ctx, `
 		SELECT id, user_id, specialization, phone, created_at, updated_at
 		FROM trainers
 		WHERE id = $1`, uuidID))
@@ -85,7 +84,7 @@ func (r *trainerPostgresRepository) FindByUserID(ctx context.Context, userID str
 		return model.Trainer{}, err
 	}
 
-	trainer, err := scanTrainer(r.pool.QueryRow(ctx, `
+	trainer, err := scanTrainer(r.db.QueryRow(ctx, `
 		SELECT id, user_id, specialization, phone, created_at, updated_at
 		FROM trainers
 		WHERE user_id = $1`, uuidUserID))
@@ -106,7 +105,7 @@ func (r *trainerPostgresRepository) Create(ctx context.Context, trainer model.Tr
 		return model.Trainer{}, err
 	}
 
-	created, err := scanTrainer(r.pool.QueryRow(ctx, `
+	created, err := scanTrainer(r.db.QueryRow(ctx, `
 		INSERT INTO trainers (user_id, specialization, phone)
 		VALUES ($1, $2, $3)
 		RETURNING id, user_id, specialization, phone, created_at, updated_at`,
@@ -132,7 +131,7 @@ func (r *trainerPostgresRepository) Update(ctx context.Context, trainer model.Tr
 		return model.Trainer{}, err
 	}
 
-	updated, err := scanTrainer(r.pool.QueryRow(ctx, `
+	updated, err := scanTrainer(r.db.QueryRow(ctx, `
 		UPDATE trainers
 		SET user_id = $2, specialization = $3, phone = $4, updated_at = NOW()
 		WHERE id = $1
@@ -159,7 +158,7 @@ func (r *trainerPostgresRepository) Delete(ctx context.Context, id string) error
 		return err
 	}
 
-	result, err := r.pool.Exec(ctx, `DELETE FROM trainers WHERE id = $1`, uuidID)
+	result, err := r.db.Exec(ctx, `DELETE FROM trainers WHERE id = $1`, uuidID)
 
 	if err != nil {
 		return wrapError("delete trainer", err)

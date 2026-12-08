@@ -14,6 +14,8 @@ func mapRepositoryError(err error) (status int, message string, known bool) {
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
 		return fiber.StatusNotFound, "data tidak ditemukan", true
+	case errors.Is(err, repository.ErrAlreadyCheckedOut):
+		return fiber.StatusConflict, "kehadiran sudah check-out", true
 	case errors.Is(err, repository.ErrDuplicate):
 		return fiber.StatusConflict, "data sudah ada", true
 	case errors.Is(err, repository.ErrForeignKeyViolation):
@@ -28,7 +30,19 @@ func mapRepositoryError(err error) (status int, message string, known bool) {
 	}
 }
 
+func referenceError(err error, message string) error {
+	if errors.Is(err, repository.ErrNotFound) {
+		return fiber.NewError(fiber.StatusUnprocessableEntity, message)
+	}
+	return err
+}
+
 func translateError(c *fiber.Ctx, err error, generalMessage string) error {
+	var requestErr *fiber.Error
+	if errors.As(err, &requestErr) {
+		return helper.Fail(c, requestErr.Code, requestErr.Message)
+	}
+
 	if status, message, known := mapRepositoryError(err); known {
 		return helper.Fail(c, status, message)
 	}

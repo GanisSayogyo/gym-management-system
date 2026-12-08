@@ -7,7 +7,6 @@ import (
 
 	"github.com/GanisSayogyo/gym-management-system/app/model"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type MembershipPlanRepository interface {
@@ -19,15 +18,15 @@ type MembershipPlanRepository interface {
 }
 
 type membershipPlanPostgresRepository struct {
-	pool *pgxpool.Pool
+	db DBTX
 }
 
-func NewMembershipPlanRepository(pool *pgxpool.Pool) MembershipPlanRepository {
-	return &membershipPlanPostgresRepository{pool: pool}
+func NewMembershipPlanRepository(db DBTX) MembershipPlanRepository {
+	return &membershipPlanPostgresRepository{db: db}
 }
 
 func (r *membershipPlanPostgresRepository) FindAll(ctx context.Context) ([]model.MembershipPlan, error) {
-	rows, err := r.pool.Query(ctx, `
+	rows, err := r.db.Query(ctx, `
 		SELECT id, name, price, duration_days, description, is_active, created_at, updated_at
 		FROM membership_plans
 		ORDER BY created_at, id`)
@@ -72,7 +71,7 @@ func (r *membershipPlanPostgresRepository) FindByID(ctx context.Context, id stri
 		return model.MembershipPlan{}, err
 	}
 
-	plan, err := scanMembershipPlan(r.pool.QueryRow(ctx, `
+	plan, err := scanMembershipPlan(r.db.QueryRow(ctx, `
 		SELECT id, name, price, duration_days, description, is_active, created_at, updated_at
 		FROM membership_plans
 		WHERE id = $1`, uuidID))
@@ -88,7 +87,7 @@ func (r *membershipPlanPostgresRepository) FindByID(ctx context.Context, id stri
 }
 
 func (r *membershipPlanPostgresRepository) Create(ctx context.Context, plan model.MembershipPlan) (model.MembershipPlan, error) {
-	created, err := scanMembershipPlan(r.pool.QueryRow(ctx, `
+	created, err := scanMembershipPlan(r.db.QueryRow(ctx, `
 		INSERT INTO membership_plans (name, price, duration_days, description, is_active)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, name, price, duration_days, description, is_active, created_at, updated_at`,
@@ -112,7 +111,7 @@ func (r *membershipPlanPostgresRepository) Update(ctx context.Context, plan mode
 		return model.MembershipPlan{}, err
 	}
 
-	updated, err := scanMembershipPlan(r.pool.QueryRow(ctx, `
+	updated, err := scanMembershipPlan(r.db.QueryRow(ctx, `
 		UPDATE membership_plans
 		SET name = $2, price = $3, duration_days = $4, description = $5, is_active = $6, updated_at = NOW()
 		WHERE id = $1
@@ -141,7 +140,7 @@ func (r *membershipPlanPostgresRepository) Delete(ctx context.Context, id string
 		return err
 	}
 
-	result, err := r.pool.Exec(ctx, `DELETE FROM membership_plans WHERE id = $1`, uuidID)
+	result, err := r.db.Exec(ctx, `DELETE FROM membership_plans WHERE id = $1`, uuidID)
 
 	if err != nil {
 		return wrapError("delete membership plan", err)
