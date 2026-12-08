@@ -17,6 +17,7 @@ func NewApp(
 	logger *slog.Logger,
 	pool *pgxpool.Pool,
 	planService *service.MembershipPlanService,
+	memberService *service.MemberService,
 ) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:      "Gym Management System",
@@ -32,7 +33,7 @@ func NewApp(
 		})
 	})
 
-	route.Register(app, pool, planService)
+	route.Register(app, pool, planService, memberService)
 
 	app.Use(func(c *fiber.Ctx) error {
 		return helper.Fail(c, fiber.StatusNotFound, "endpoint tidak ditemukan")

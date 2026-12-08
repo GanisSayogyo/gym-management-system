@@ -12,7 +12,7 @@ import (
 	"github.com/GanisSayogyo/gym-management-system/middleware"
 )
 
-func Register(app *fiber.App, pool *pgxpool.Pool, planService *service.MembershipPlanService) {
+func Register(app *fiber.App, pool *pgxpool.Pool, planService *service.MembershipPlanService, memberService *service.MemberService) {
 	api := app.Group("/api/v1")
 
 	api.Get("/health", healthCheck(pool))
@@ -24,6 +24,12 @@ func Register(app *fiber.App, pool *pgxpool.Pool, planService *service.Membershi
 	plans.Put("/:id", planService.Replace)
 	plans.Patch("/:id", planService.Patch)
 	plans.Delete("/:id", planService.Delete)
+	members := api.Group("/members", middleware.RequireJSON)
+	members.Get("/", memberService.List)
+	members.Get("/:id", memberService.Get)
+	members.Post("/", memberService.Create)
+	members.Put("/:id", memberService.Replace)
+	members.Delete("/:id", memberService.Delete)
 }
 
 func healthCheck(pool *pgxpool.Pool) fiber.Handler {

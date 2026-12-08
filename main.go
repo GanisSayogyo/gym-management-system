@@ -38,7 +38,10 @@ func run(logger *slog.Logger) error {
 	planRepository := repository.NewMembershipPlanRepository(pool)
 	planService := service.NewMembershipPlanService(planRepository)
 
-	app := config.NewApp(logger, pool, planService)
+	memberRepository := repository.NewMemberRepository(pool)
+	memberService := service.NewMemberService(memberRepository)
+
+	app := config.NewApp(logger, pool, planService, memberService)
 
 	logger.Info(
 		"Fiber application initialized",
