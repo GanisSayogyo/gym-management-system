@@ -10,18 +10,33 @@ import (
 	"github.com/GanisSayogyo/gym-management-system/helper"
 )
 
-func translateError(c *fiber.Ctx, err error, generalMessage string) error {
+func mapRepositoryError(err error) (status int, message string, known bool) {
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
-		return helper.Fail(c, fiber.StatusNotFound, "data tidak ditemukan")
+		return fiber.StatusNotFound, "data tidak ditemukan", true
 	case errors.Is(err, repository.ErrDuplicate):
-		return helper.Fail(c, fiber.StatusConflict, "data sudah ada")
+		return fiber.StatusConflict, "data sudah ada", true
+	case errors.Is(err, repository.ErrForeignKeyViolation):
+		return fiber.StatusConflict,
+			"data masih berelasi dengan data lain atau relasinya tidak valid", true
+	case errors.Is(err, repository.ErrInvalidID):
+		return fiber.StatusBadRequest, "id tidak valid", true
+	case errors.Is(err, repository.ErrCheckViolation):
+		return fiber.StatusUnprocessableEntity, "data melanggar aturan tabel", true
 	default:
-		slog.Error("repository_error",
-			slog.String("path", c.Path()),
-			slog.String("error", err.Error()),
-		)
-
-		return helper.Fail(c, fiber.StatusInternalServerError, generalMessage)
+		return 0, "", false
 	}
+}
+
+func translateError(c *fiber.Ctx, err error, generalMessage string) error {
+	if status, message, known := mapRepositoryError(err); known {
+		return helper.Fail(c, status, message)
+	}
+
+	slog.Error("repository_error",
+		slog.String("path", c.Path()),
+		slog.String("error", err.Error()),
+	)
+
+	return helper.Fail(c, fiber.StatusInternalServerError, generalMessage)
 }
