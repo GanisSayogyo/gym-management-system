@@ -7,7 +7,6 @@ import (
 
 	"github.com/GanisSayogyo/gym-management-system/app/model"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type PaymentRepository interface {
@@ -20,15 +19,15 @@ type PaymentRepository interface {
 }
 
 type paymentPostgresRepository struct {
-	pool *pgxpool.Pool
+	db DBTX
 }
 
-func NewPaymentRepository(pool *pgxpool.Pool) PaymentRepository {
-	return &paymentPostgresRepository{pool: pool}
+func NewPaymentRepository(db DBTX) PaymentRepository {
+	return &paymentPostgresRepository{db: db}
 }
 
 func (r *paymentPostgresRepository) FindAll(ctx context.Context) ([]model.Payment, error) {
-	rows, err := r.pool.Query(ctx, `
+	rows, err := r.db.Query(ctx, `
 		SELECT id, membership_id, amount, payment_method, status, paid_at, created_at
 		FROM payments
 		ORDER BY created_at, id`)
@@ -59,10 +58,15 @@ func (r *paymentPostgresRepository) FindAll(ctx context.Context) ([]model.Paymen
 }
 
 func (r *paymentPostgresRepository) FindByID(ctx context.Context, id string) (model.Payment, error) {
-	payment, err := scanPayment(r.pool.QueryRow(ctx, `
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return model.Payment{}, err
+	}
+
+	payment, err := scanPayment(r.db.QueryRow(ctx, `
 		SELECT id, membership_id, amount, payment_method, status, paid_at, created_at
 		FROM payments
-		WHERE id = $1`, id))
+		WHERE id = $1`, uuidID))
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Payment{}, ErrNotFound
@@ -75,10 +79,15 @@ func (r *paymentPostgresRepository) FindByID(ctx context.Context, id string) (mo
 }
 
 func (r *paymentPostgresRepository) FindByMembershipID(ctx context.Context, membershipID string) (model.Payment, error) {
-	payment, err := scanPayment(r.pool.QueryRow(ctx, `
+	uuidMembershipID, err := parseUUID(membershipID)
+	if err != nil {
+		return model.Payment{}, err
+	}
+
+	payment, err := scanPayment(r.db.QueryRow(ctx, `
 		SELECT id, membership_id, amount, payment_method, status, paid_at, created_at
 		FROM payments
-		WHERE membership_id = $1`, membershipID))
+		WHERE membership_id = $1`, uuidMembershipID))
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Payment{}, ErrNotFound
@@ -91,11 +100,16 @@ func (r *paymentPostgresRepository) FindByMembershipID(ctx context.Context, memb
 }
 
 func (r *paymentPostgresRepository) Create(ctx context.Context, payment model.Payment) (model.Payment, error) {
-	created, err := scanPayment(r.pool.QueryRow(ctx, `
+	uuidMembershipID, err := parseUUID(payment.MembershipID)
+	if err != nil {
+		return model.Payment{}, err
+	}
+
+	created, err := scanPayment(r.db.QueryRow(ctx, `
 		INSERT INTO payments (membership_id, amount, payment_method, status, paid_at)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, membership_id, amount, payment_method, status, paid_at, created_at`,
-		payment.MembershipID,
+		uuidMembershipID,
 		payment.Amount,
 		payment.PaymentMethod,
 		payment.Status,
@@ -110,13 +124,22 @@ func (r *paymentPostgresRepository) Create(ctx context.Context, payment model.Pa
 }
 
 func (r *paymentPostgresRepository) Update(ctx context.Context, payment model.Payment) (model.Payment, error) {
-	updated, err := scanPayment(r.pool.QueryRow(ctx, `
+	uuidID, err := parseUUID(payment.ID)
+	if err != nil {
+		return model.Payment{}, err
+	}
+	uuidMembershipID, err := parseUUID(payment.MembershipID)
+	if err != nil {
+		return model.Payment{}, err
+	}
+
+	updated, err := scanPayment(r.db.QueryRow(ctx, `
 		UPDATE payments
 		SET membership_id = $2, amount = $3, payment_method = $4, status = $5, paid_at = $6
 		WHERE id = $1
 		RETURNING id, membership_id, amount, payment_method, status, paid_at, created_at`,
-		payment.ID,
-		payment.MembershipID,
+		uuidID,
+		uuidMembershipID,
 		payment.Amount,
 		payment.PaymentMethod,
 		payment.Status,
@@ -134,7 +157,12 @@ func (r *paymentPostgresRepository) Update(ctx context.Context, payment model.Pa
 }
 
 func (r *paymentPostgresRepository) Delete(ctx context.Context, id string) error {
-	result, err := r.pool.Exec(ctx, `DELETE FROM payments WHERE id = $1`, id)
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return err
+	}
+
+	result, err := r.db.Exec(ctx, `DELETE FROM payments WHERE id = $1`, uuidID)
 
 	if err != nil {
 		return wrapError("delete payment", err)

@@ -67,10 +67,15 @@ func (r *membershipPlanPostgresRepository) FindAll(ctx context.Context) ([]model
 }
 
 func (r *membershipPlanPostgresRepository) FindByID(ctx context.Context, id string) (model.MembershipPlan, error) {
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return model.MembershipPlan{}, err
+	}
+
 	plan, err := scanMembershipPlan(r.pool.QueryRow(ctx, `
 		SELECT id, name, price, duration_days, description, is_active, created_at, updated_at
 		FROM membership_plans
-		WHERE id = $1`, id))
+		WHERE id = $1`, uuidID))
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.MembershipPlan{}, ErrNotFound
@@ -102,12 +107,17 @@ func (r *membershipPlanPostgresRepository) Create(ctx context.Context, plan mode
 }
 
 func (r *membershipPlanPostgresRepository) Update(ctx context.Context, plan model.MembershipPlan) (model.MembershipPlan, error) {
+	uuidID, err := parseUUID(plan.ID)
+	if err != nil {
+		return model.MembershipPlan{}, err
+	}
+
 	updated, err := scanMembershipPlan(r.pool.QueryRow(ctx, `
 		UPDATE membership_plans
 		SET name = $2, price = $3, duration_days = $4, description = $5, is_active = $6, updated_at = NOW()
 		WHERE id = $1
 		RETURNING id, name, price, duration_days, description, is_active, created_at, updated_at`,
-		plan.ID,
+		uuidID,
 		plan.Name,
 		plan.Price,
 		plan.DurationDays,
@@ -126,7 +136,12 @@ func (r *membershipPlanPostgresRepository) Update(ctx context.Context, plan mode
 }
 
 func (r *membershipPlanPostgresRepository) Delete(ctx context.Context, id string) error {
-	result, err := r.pool.Exec(ctx, `DELETE FROM membership_plans WHERE id = $1`, id)
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return err
+	}
+
+	result, err := r.pool.Exec(ctx, `DELETE FROM membership_plans WHERE id = $1`, uuidID)
 
 	if err != nil {
 		return wrapError("delete membership plan", err)

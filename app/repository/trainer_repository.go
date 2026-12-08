@@ -59,10 +59,15 @@ func (r *trainerPostgresRepository) FindAll(ctx context.Context) ([]model.Traine
 }
 
 func (r *trainerPostgresRepository) FindByID(ctx context.Context, id string) (model.Trainer, error) {
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return model.Trainer{}, err
+	}
+
 	trainer, err := scanTrainer(r.pool.QueryRow(ctx, `
 		SELECT id, user_id, specialization, phone, created_at, updated_at
 		FROM trainers
-		WHERE id = $1`, id))
+		WHERE id = $1`, uuidID))
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Trainer{}, ErrNotFound
@@ -75,10 +80,15 @@ func (r *trainerPostgresRepository) FindByID(ctx context.Context, id string) (mo
 }
 
 func (r *trainerPostgresRepository) FindByUserID(ctx context.Context, userID string) (model.Trainer, error) {
+	uuidUserID, err := parseUUID(userID)
+	if err != nil {
+		return model.Trainer{}, err
+	}
+
 	trainer, err := scanTrainer(r.pool.QueryRow(ctx, `
 		SELECT id, user_id, specialization, phone, created_at, updated_at
 		FROM trainers
-		WHERE user_id = $1`, userID))
+		WHERE user_id = $1`, uuidUserID))
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Trainer{}, ErrNotFound
@@ -91,11 +101,16 @@ func (r *trainerPostgresRepository) FindByUserID(ctx context.Context, userID str
 }
 
 func (r *trainerPostgresRepository) Create(ctx context.Context, trainer model.Trainer) (model.Trainer, error) {
+	uuidUserID, err := parseUUID(trainer.UserID)
+	if err != nil {
+		return model.Trainer{}, err
+	}
+
 	created, err := scanTrainer(r.pool.QueryRow(ctx, `
 		INSERT INTO trainers (user_id, specialization, phone)
 		VALUES ($1, $2, $3)
 		RETURNING id, user_id, specialization, phone, created_at, updated_at`,
-		trainer.UserID,
+		uuidUserID,
 		trainer.Specialization,
 		trainer.Phone,
 	))
@@ -108,13 +123,22 @@ func (r *trainerPostgresRepository) Create(ctx context.Context, trainer model.Tr
 }
 
 func (r *trainerPostgresRepository) Update(ctx context.Context, trainer model.Trainer) (model.Trainer, error) {
+	uuidID, err := parseUUID(trainer.ID)
+	if err != nil {
+		return model.Trainer{}, err
+	}
+	uuidUserID, err := parseUUID(trainer.UserID)
+	if err != nil {
+		return model.Trainer{}, err
+	}
+
 	updated, err := scanTrainer(r.pool.QueryRow(ctx, `
 		UPDATE trainers
 		SET user_id = $2, specialization = $3, phone = $4, updated_at = NOW()
 		WHERE id = $1
 		RETURNING id, user_id, specialization, phone, created_at, updated_at`,
-		trainer.ID,
-		trainer.UserID,
+		uuidID,
+		uuidUserID,
 		trainer.Specialization,
 		trainer.Phone,
 	))
@@ -130,7 +154,12 @@ func (r *trainerPostgresRepository) Update(ctx context.Context, trainer model.Tr
 }
 
 func (r *trainerPostgresRepository) Delete(ctx context.Context, id string) error {
-	result, err := r.pool.Exec(ctx, `DELETE FROM trainers WHERE id = $1`, id)
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return err
+	}
+
+	result, err := r.pool.Exec(ctx, `DELETE FROM trainers WHERE id = $1`, uuidID)
 
 	if err != nil {
 		return wrapError("delete trainer", err)

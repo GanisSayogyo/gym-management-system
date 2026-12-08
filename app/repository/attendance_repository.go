@@ -60,10 +60,15 @@ func (r *attendancePostgresRepository) FindAll(ctx context.Context) ([]model.Att
 }
 
 func (r *attendancePostgresRepository) FindByID(ctx context.Context, id string) (model.Attendance, error) {
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return model.Attendance{}, err
+	}
+
 	attendance, err := scanAttendance(r.pool.QueryRow(ctx, `
 		SELECT id, member_id, check_in, check_out, created_at
 		FROM attendances
-		WHERE id = $1`, id))
+		WHERE id = $1`, uuidID))
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Attendance{}, ErrNotFound
@@ -76,11 +81,16 @@ func (r *attendancePostgresRepository) FindByID(ctx context.Context, id string) 
 }
 
 func (r *attendancePostgresRepository) FindByMemberID(ctx context.Context, memberID string) ([]model.Attendance, error) {
+	uuidMemberID, err := parseUUID(memberID)
+	if err != nil {
+		return nil, err
+	}
+
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, member_id, check_in, check_out, created_at
 		FROM attendances
 		WHERE member_id = $1
-		ORDER BY check_in DESC, id`, memberID)
+		ORDER BY check_in DESC, id`, uuidMemberID)
 
 	if err != nil {
 		return nil, wrapError("list attendances by member", err)
@@ -108,11 +118,16 @@ func (r *attendancePostgresRepository) FindByMemberID(ctx context.Context, membe
 }
 
 func (r *attendancePostgresRepository) Create(ctx context.Context, attendance model.Attendance) (model.Attendance, error) {
+	uuidMemberID, err := parseUUID(attendance.MemberID)
+	if err != nil {
+		return model.Attendance{}, err
+	}
+
 	created, err := scanAttendance(r.pool.QueryRow(ctx, `
 		INSERT INTO attendances (member_id, check_in, check_out)
 		VALUES ($1, $2, $3)
 		RETURNING id, member_id, check_in, check_out, created_at`,
-		attendance.MemberID,
+		uuidMemberID,
 		attendance.CheckIn,
 		attendance.CheckOut,
 	))
@@ -125,11 +140,16 @@ func (r *attendancePostgresRepository) Create(ctx context.Context, attendance mo
 }
 
 func (r *attendancePostgresRepository) CheckOut(ctx context.Context, id string, checkOut time.Time) (model.Attendance, error) {
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return model.Attendance{}, err
+	}
+
 	attendance, err := scanAttendance(r.pool.QueryRow(ctx, `
 		UPDATE attendances
 		SET check_out = $2
 		WHERE id = $1
-		RETURNING id, member_id, check_in, check_out, created_at`, id, checkOut))
+		RETURNING id, member_id, check_in, check_out, created_at`, uuidID, checkOut))
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Attendance{}, ErrNotFound
@@ -142,7 +162,12 @@ func (r *attendancePostgresRepository) CheckOut(ctx context.Context, id string, 
 }
 
 func (r *attendancePostgresRepository) Delete(ctx context.Context, id string) error {
-	result, err := r.pool.Exec(ctx, `DELETE FROM attendances WHERE id = $1`, id)
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return err
+	}
+
+	result, err := r.pool.Exec(ctx, `DELETE FROM attendances WHERE id = $1`, uuidID)
 
 	if err != nil {
 		return wrapError("delete attendance", err)

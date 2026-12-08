@@ -66,10 +66,15 @@ func (r *memberPostgresRepository) FindAll(ctx context.Context) ([]model.Member,
 }
 
 func (r *memberPostgresRepository) FindByID(ctx context.Context, id string) (model.Member, error) {
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return model.Member{}, err
+	}
+
 	member, err := scanMember(r.pool.QueryRow(ctx, `
 		SELECT id, name, email, phone, address, created_at, updated_at
 		FROM members
-		WHERE id = $1`, id))
+		WHERE id = $1`, uuidID))
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Member{}, ErrNotFound
@@ -100,12 +105,17 @@ func (r *memberPostgresRepository) Create(ctx context.Context, member model.Memb
 }
 
 func (r *memberPostgresRepository) Update(ctx context.Context, member model.Member) (model.Member, error) {
+	uuidID, err := parseUUID(member.ID)
+	if err != nil {
+		return model.Member{}, err
+	}
+
 	updated, err := scanMember(r.pool.QueryRow(ctx, `
 		UPDATE members
 		SET name = $2, email = $3, phone = $4, address = $5, updated_at = NOW()
 		WHERE id = $1
 		RETURNING id, name, email, phone, address, created_at, updated_at`,
-		member.ID,
+		uuidID,
 		member.Name,
 		member.Email,
 		member.Phone,
@@ -123,7 +133,12 @@ func (r *memberPostgresRepository) Update(ctx context.Context, member model.Memb
 }
 
 func (r *memberPostgresRepository) Delete(ctx context.Context, id string) error {
-	result, err := r.pool.Exec(ctx, `DELETE FROM members WHERE id = $1`, id)
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return err
+	}
+
+	result, err := r.pool.Exec(ctx, `DELETE FROM members WHERE id = $1`, uuidID)
 
 	if err != nil {
 		return wrapError("delete member", err)
