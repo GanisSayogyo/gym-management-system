@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"os"
 
 	"github.com/GanisSayogyo/gym-management-system/config"
@@ -14,12 +16,18 @@ func main() {
 	logger := config.NewLogger()
 	logger.Info("Gym Management System starting")
 
+	if err := run(logger); err != nil {
+		logger.Error("Application terminated", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(logger *slog.Logger) error {
 	ctx := context.Background()
 
 	pool, err := database.NewPool(ctx)
 	if err != nil {
-		logger.Error("Failed to connect to database", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("failed to connect to database: %w", err)
 	}
 	defer pool.Close()
 
@@ -27,7 +35,8 @@ func main() {
 
 	app := config.NewApp()
 
-	logger.Info("Fiber application initialized",
+	logger.Info(
+		"Fiber application initialized",
 		"app_name", app.Config().AppName,
 	)
 
@@ -36,7 +45,8 @@ func main() {
 	logger.Info("HTTP server starting", "port", port)
 
 	if err := app.Listen(":" + port); err != nil {
-		logger.Error("HTTP server failed", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("HTTP server failed: %w", err)
 	}
+
+	return nil
 }
