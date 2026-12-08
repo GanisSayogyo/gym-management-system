@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/GanisSayogyo/gym-management-system/app/repository"
+	"github.com/GanisSayogyo/gym-management-system/app/service"
 	"github.com/GanisSayogyo/gym-management-system/config"
 	"github.com/GanisSayogyo/gym-management-system/database"
 )
@@ -33,7 +35,10 @@ func run(logger *slog.Logger) error {
 
 	logger.Info("Database connection established successfully")
 
-	app := config.NewApp()
+	planRepository := repository.NewMembershipPlanRepository(pool)
+	planService := service.NewMembershipPlanService(planRepository)
+
+	app := config.NewApp(logger, pool, planService)
 
 	logger.Info(
 		"Fiber application initialized",
