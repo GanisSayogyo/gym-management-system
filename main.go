@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/GanisSayogyo/gym-management-system/app/repository"
 	"github.com/GanisSayogyo/gym-management-system/app/service"
@@ -33,6 +34,11 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("invalid JWT configuration: %w", err)
 	}
 
+	gymLocation, err := time.LoadLocation(config.GetEnv("GYM_TIMEZONE", "Asia/Jakarta"))
+	if err != nil {
+		return fmt.Errorf("invalid GYM_TIMEZONE: %w", err)
+	}
+
 	pool, err := database.NewPool(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to connect to database: %w", err)
@@ -51,10 +57,16 @@ func run(logger *slog.Logger) error {
 	memberService := service.NewMemberService(memberRepository)
 
 	app := config.NewApp(logger, pool, route.Dependencies{
-		JWTSecret: jwtConfig.Secret,
-		Auth:      authService,
-		Plans:     planService,
-		Members:   memberService,
+		JWTSecret:   jwtConfig.Secret,
+		Auth:        authService,
+		Plans:       planService,
+		Members:     memberService,
+		Memberships: service.NewMembershipService(pool, gymLocation),
+		Trainers:    service.NewTrainerService(repository.NewTrainerRepository(pool), userRepository),
+		Schedules:   service.NewTrainingScheduleService(pool),
+		Attendances: service.NewAttendanceService(
+			repository.NewAttendanceRepository(pool), memberRepository, repository.NewMembershipRepository(pool), gymLocation,
+		),
 	})
 
 	logger.Info(

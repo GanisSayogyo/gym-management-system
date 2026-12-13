@@ -12,6 +12,7 @@ import (
 	"github.com/GanisSayogyo/gym-management-system/app/model"
 	"github.com/GanisSayogyo/gym-management-system/app/repository"
 	"github.com/GanisSayogyo/gym-management-system/helper"
+	"github.com/GanisSayogyo/gym-management-system/middleware"
 )
 
 // ErrInvalidCredentials sengaja satu pesan untuk username salah maupun
@@ -100,4 +101,19 @@ func (s *AuthService) Login(c *fiber.Ctx) error {
 	}
 
 	return helper.Success(c, fiber.StatusOK, "login berhasil", result)
+}
+
+func (s *AuthService) Me(c *fiber.Ctx) error {
+	identity, ok := middleware.CurrentUser(c)
+	if !ok {
+		return helper.Fail(c, fiber.StatusUnauthorized, "token autentikasi diperlukan")
+	}
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	user, err := s.users.FindByID(ctx, identity.ID)
+	if err != nil {
+		return translateError(c, err, "gagal mengambil profil pengguna")
+	}
+	return helper.Success(c, fiber.StatusOK, "profil pengguna ditemukan", user)
 }

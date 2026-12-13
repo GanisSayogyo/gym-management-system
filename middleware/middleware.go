@@ -2,7 +2,7 @@ package middleware
 
 import (
 	"log/slog"
-	"strings"
+	"mime"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -51,9 +51,8 @@ var methodsWithBody = map[string]bool{
 
 func RequireJSON(c *fiber.Ctx) error {
 	if methodsWithBody[c.Method()] {
-		contentType := c.Get(fiber.HeaderContentType)
-
-		if !strings.HasPrefix(contentType, fiber.MIMEApplicationJSON) {
+		mediaType, _, err := mime.ParseMediaType(c.Get(fiber.HeaderContentType))
+		if err != nil || mediaType != fiber.MIMEApplicationJSON {
 			return helper.Fail(c, fiber.StatusUnsupportedMediaType,
 				"Content-Type harus application/json")
 		}
