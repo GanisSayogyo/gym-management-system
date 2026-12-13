@@ -148,11 +148,14 @@ func (r *attendancePostgresRepository) CheckOut(ctx context.Context, id string, 
 	attendance, err := scanAttendance(r.pool.QueryRow(ctx, `
 		UPDATE attendances
 		SET check_out = $2
-		WHERE id = $1
+		WHERE id = $1 AND check_out IS NULL
 		RETURNING id, member_id, check_in, check_out, created_at`, uuidID, checkOut))
 
 	if errors.Is(err, pgx.ErrNoRows) {
-		return model.Attendance{}, ErrNotFound
+		if _, err := r.FindByID(ctx, id); err != nil {
+			return model.Attendance{}, err
+		}
+		return model.Attendance{}, ErrAlreadyCheckedOut
 	}
 	if err != nil {
 		return model.Attendance{}, wrapError("check out attendance", err)
