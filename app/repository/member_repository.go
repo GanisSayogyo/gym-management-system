@@ -15,6 +15,7 @@ type MemberRepository interface {
 	FindByID(ctx context.Context, id string) (model.Member, error)
 	Create(ctx context.Context, member model.Member) (model.Member, error)
 	Update(ctx context.Context, member model.Member) (model.Member, error)
+	Patch(ctx context.Context, id string, changes model.PatchMemberRequest) (model.Member, error)
 	Delete(ctx context.Context, id string) error
 }
 
@@ -130,6 +131,33 @@ func (r *memberPostgresRepository) Update(ctx context.Context, member model.Memb
 	}
 
 	return updated, nil
+}
+
+func (r *memberPostgresRepository) Patch(ctx context.Context, id string, changes model.PatchMemberRequest) (model.Member, error) {
+	uuidID, err := parseUUID(id)
+	if err != nil {
+		return model.Member{}, err
+	}
+
+	member, err := scanMember(r.pool.QueryRow(ctx, `
+		UPDATE members
+		SET name = CASE WHEN $2 THEN $3 ELSE name END,
+			email = CASE WHEN $4 THEN $5 ELSE email END,
+			phone = CASE WHEN $6 THEN $7 ELSE phone END,
+			address = CASE WHEN $8 THEN $9 ELSE address END,
+			updated_at = NOW()
+		WHERE id = $1
+		RETURNING id, name, email, phone, address, created_at, updated_at`,
+		uuidID, changes.Name.Present, changes.Name.Value, changes.Email.Present, changes.Email.Value,
+		changes.Phone.Present, changes.Phone.Value, changes.Address.Present, changes.Address.Value))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.Member{}, ErrNotFound
+	}
+	if err != nil {
+		return model.Member{}, wrapError("patch member", err)
+	}
+
+	return member, nil
 }
 
 func (r *memberPostgresRepository) Delete(ctx context.Context, id string) error {
